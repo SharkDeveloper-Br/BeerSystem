@@ -1,0 +1,166 @@
+generator client {
+    provider = "prisma-client-js"
+    binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+enum Papel {
+  DONO
+  ADEGA
+  FUNCIONARIO
+}
+
+enum UnidadeBase {
+  ML
+  UN
+}
+
+enum TipoMovimentacao {
+  ENTRADA
+  VENDA
+  AJUSTE
+  PERDA
+}
+
+model Adega {
+  id             String         @id @default(cuid())
+  nome           String
+  ativo          Boolean        @default(true)
+  primeiroAcesso Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  usuarios       User[]
+  movimentacoes  Movimentacao[]
+  pedidos        Pedido[]
+  combos         Combo[]
+}
+
+model User {
+  id            String          @id @default(cuid())
+  nome          String
+  email         String          @unique
+  senha         String
+  papel         Papel           @default(FUNCIONARIO)
+  ativo         Boolean         @default(true)
+  adegaId       String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  adega         Adega?          @relation(fields: [adegaId], references: [id])
+  movimentacoes Movimentacao[]
+  pedidos       Pedido[]
+
+  @@index([adegaId])
+}
+
+model Categoria {
+  id        String    @id @default(cuid())
+  nome      String    @unique
+  createdAt DateTime  @default(now())
+  produtos  Produto[]
+}
+
+model Produto {
+  id            String          @id @default(cuid())
+  nome          String
+  categoriaId   String
+  unidadeBase   UnidadeBase
+  alertaMin     Int             @default(0)
+  ativo         Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  categoria     Categoria       @relation(fields: [categoriaId], references: [id])
+  unidadesVenda UnidadeVenda[]
+  movimentacoes Movimentacao[]
+  comboItens    ComboItem[]
+
+  @@index([categoriaId])
+}
+
+model UnidadeVenda {
+  id            String          @id @default(cuid())
+  produtoId     String
+  nome          String
+  fator         Int
+  preco         Float           @default(0)
+  principal     Boolean         @default(false)
+  produto       Produto         @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+  movimentacoes Movimentacao[]
+  comboItens    ComboItem[]
+
+  @@index([produtoId])
+}
+
+model Combo {
+  id        String       @id @default(cuid())
+  nome      String
+  preco     Float        @default(0)
+  ativo     Boolean      @default(true)
+  adegaId   String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  adega     Adega?       @relation(fields: [adegaId], references: [id])
+  itens     ComboItem[]
+
+  @@index([adegaId])
+}
+
+model ComboItem {
+  id             String       @id @default(cuid())
+  comboId        String
+  produtoId      String
+  unidadeVendaId String
+  quantidade     Int          @default(1)
+  combo          Combo        @relation(fields: [comboId], references: [id], onDelete: Cascade)
+  produto        Produto      @relation(fields: [produtoId], references: [id])
+  unidadeVenda   UnidadeVenda @relation(fields: [unidadeVendaId], references: [id])
+
+  @@index([comboId])
+  @@index([produtoId])
+}
+
+model Movimentacao {
+  id              String            @id @default(cuid())
+  produtoId       String
+  tipo            TipoMovimentacao
+  quantidadeBase  Int
+  unidadeVendaId  String?
+  quantidadeVenda Int?
+  usuarioId       String
+  adegaId         String?
+  pedidoId        String?
+  observacao      String?
+  impressoes      Int               @default(0)
+  createdAt       DateTime          @default(now())
+  produto         Produto           @relation(fields: [produtoId], references: [id])
+  unidadeVenda    UnidadeVenda?     @relation(fields: [unidadeVendaId], references: [id])
+  usuario         User              @relation(fields: [usuarioId], references: [id])
+  adega           Adega?            @relation(fields: [adegaId], references: [id])
+  pedido          Pedido?           @relation(fields: [pedidoId], references: [id])
+
+  @@index([produtoId])
+  @@index([usuarioId])
+  @@index([adegaId])
+  @@index([pedidoId])
+  @@index([tipo])
+  @@index([createdAt])
+}
+
+model Pedido {
+  id            String         @id @default(cuid())
+  total         Float          @default(0)
+  usuarioId     String
+  adegaId       String?
+  impressoes    Int            @default(0)
+  createdAt     DateTime       @default(now())
+  usuario       User           @relation(fields: [usuarioId], references: [id])
+  adega         Adega?         @relation(fields: [adegaId], references: [id])
+  movimentacoes Movimentacao[]
+
+  @@index([usuarioId])
+  @@index([adegaId])
+  @@index([createdAt])
+}

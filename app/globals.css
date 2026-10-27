@@ -1,0 +1,106 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 30 10% 95%;
+    --foreground: 30 10% 10%;
+    --card: 30 10% 92%;
+    --card-foreground: 30 10% 10%;
+    --popover: 30 10% 92%;
+    --popover-foreground: 30 10% 10%;
+    --primary: 36 80% 50%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 30 8% 85%;
+    --secondary-foreground: 30 10% 10%;
+    --muted: 30 8% 88%;
+    --muted-foreground: 30 5% 45%;
+    --accent: 36 80% 50%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 30 8% 82%;
+    --input: 30 8% 82%;
+    --ring: 36 80% 50%;
+    --radius: 0.625rem;
+    --radius-sm: calc(0.625rem - 4px);
+    --radius-lg: calc(0.625rem + 4px);
+    --radius-full: 9999px;
+    --spacing-xs: 4px;
+    --spacing-sm: 8px;
+    --spacing-md: 16px;
+    --spacing-lg: 24px;
+    --spacing-xl: 32px;
+    --spacing-2xl: 48px;
+    --spacing-3xl: 64px;
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.03), 0 1px 3px 0 rgb(0 0 0 / 0.06);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
+    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.07), 0 4px 6px -4px rgb(0 0 0 / 0.05);
+    --duration-fast: 150ms;
+    --duration-normal: 250ms;
+    --duration-slow: 350ms;
+    --chart-1: 36 80% 50%;
+    --chart-2: 160 60% 45%;
+    --chart-3: 0 72% 51%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 200 70% 55%;
+  }
+
+  .dark {
+    --background: 222 20% 8%;
+    --foreground: 40 20% 92%;
+    --card: 222 18% 12%;
+    --card-foreground: 40 20% 92%;
+    --popover: 222 18% 12%;
+    --popover-foreground: 40 20% 92%;
+    --primary: 36 80% 50%;
+    --primary-foreground: 222 20% 8%;
+    --secondary: 222 14% 18%;
+    --secondary-foreground: 40 20% 92%;
+    --muted: 222 14% 18%;
+    --muted-foreground: 222 10% 55%;
+    --accent: 222 14% 18%;
+    --accent-foreground: 40 20% 92%;
+    --destructive: 0 62% 40%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 222 14% 20%;
+    --input: 222 14% 20%;
+    --ring: 36 80% 50%;
+    --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.25), 0 1px 2px -1px rgb(0 0 0 / 0.25);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.35), 0 2px 4px -2px rgb(0 0 0 / 0.3);
+    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.3);
+    --chart-1: 36 80% 50%;
+    --chart-2: 160 60% 45%;
+    --chart-3: 30 80% 55%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 200 70% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+[data-hydration-error] { display: none !important; }
+
+/* Custom scrollbar for dark theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted));
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground));
+}
