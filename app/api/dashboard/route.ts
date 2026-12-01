@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     if (user.papel === 'DONO') {
       adegaFilter = adegaIdParam || null; // null = agregado de todas as adegas
     } else {
-      adegaFilter = user.adegaId ?? null;
+      adegaFilter = user.adegaId ?? '__none__'; // sem adega = não vê nada
     }
     const movWhereBase: any = adegaFilter ? { adegaId: adegaFilter } : {};
 
@@ -64,6 +64,7 @@ export async function GET(req: Request) {
         categoriaNome: p?.categoria?.nome ?? '',
         unidadeBase: p?.unidadeBase ?? 'UN',
         alertaMin: p?.alertaMin ?? 0,
+        volumeEmbalagem: p?.volumeEmbalagem ?? 0,
         estoqueAtual: estoque,
         unidadesVenda: (p?.unidadesVenda ?? []).map((uv: any) => ({
           id: uv?.id,

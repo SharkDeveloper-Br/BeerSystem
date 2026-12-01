@@ -30,6 +30,7 @@ export default function EstoqueContent() {
   const [selectedProduto, setSelectedProduto] = useState('');
   const [quantidade, setQuantidade] = useState('');
   const [observacao, setObservacao] = useState('');
+  const [porEmbalagem, setPorEmbalagem] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoriaAtiva, setCategoriaAtiva] = useState('TODOS');
@@ -94,6 +95,7 @@ export default function EstoqueContent() {
           quantidadeBase: qtyNum,
           observacao: observacao || null,
           adegaId: isDono ? selectedAdega : undefined,
+          porEmbalagem,
         }),
       });
       if (!res.ok) {
@@ -109,6 +111,7 @@ export default function EstoqueContent() {
       setSelectedProduto('');
       setQuantidade('');
       setObservacao('');
+      setPorEmbalagem(false);
     } catch (err: any) {
       toast.error(err?.message ?? 'Erro ao registrar');
     } finally {
@@ -238,8 +241,22 @@ export default function EstoqueContent() {
                     <p className="text-xs text-muted-foreground">Produto selecionado</p>
                     <p className="font-semibold text-sm">{produtoSelecionado.nome}</p>
                   </div>
+                  {(produtoSelecionado as any).volumeEmbalagem > 0 && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="por-embalagem"
+                        type="checkbox"
+                        checked={porEmbalagem}
+                        onChange={(e) => setPorEmbalagem(e.target.checked)}
+                        className="rounded border-border"
+                      />
+                      <Label htmlFor="por-embalagem" className="text-sm cursor-pointer">
+                        Lançar por embalagem ({(produtoSelecionado as any).volumeEmbalagem} {produtoSelecionado.unidadeBase}/embalagem)
+                      </Label>
+                    </div>
+                  )}
                   <div className="space-y-2">
-                    <Label>Quantidade ({produtoSelecionado.unidadeBase})</Label>
+                    <Label>Quantidade {porEmbalagem ? '(embalagens)' : `(${produtoSelecionado.unidadeBase})`}</Label>
                     <Input
                       type="number"
                       min="1"

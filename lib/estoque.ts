@@ -96,3 +96,26 @@ export async function verificarEstoqueSuficiente(
   }
   return null;
 }
+
+export function formatarEmbalagens(estoqueBase: number, volumeEmbalagem: number): string | null {
+  if (!volumeEmbalagem || volumeEmbalagem <= 0) return null;
+  const emb = Math.floor(estoqueBase / volumeEmbalagem);
+  return `${emb}`;
+}
+
+export function statusEstoque(
+  estoqueBase: number,
+  alertaMin: number,
+  volumeEmbalagem: number
+): 'ok' | 'baixo' | 'critico' {
+  if (volumeEmbalagem > 0) {
+    const embEstoque = Math.floor(estoqueBase / volumeEmbalagem);
+    const embMin = Math.floor(alertaMin / volumeEmbalagem);
+    if (embEstoque <= embMin) return 'critico';
+    if (embEstoque <= embMin + 1) return 'baixo';
+    return 'ok';
+  }
+  if (estoqueBase <= alertaMin) return 'critico';
+  if (estoqueBase <= alertaMin + 1) return 'baixo';
+  return 'ok';
+}

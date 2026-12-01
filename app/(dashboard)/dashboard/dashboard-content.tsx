@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
+import { formatarEmbalagens } from '@/lib/estoque';
 
 interface AdegaOpt { id: string; nome: string; }
 
@@ -19,6 +20,7 @@ interface EstoqueItem {
   categoriaNome: string;
   unidadeBase: string;
   alertaMin: number;
+  volumeEmbalagem: number;
   estoqueAtual: number;
   unidadesVenda: { id: string; nome: string; fator: number; principal: boolean }[];
 }
@@ -196,9 +198,14 @@ export default function DashboardContent() {
                     </div>
                     <div className="text-right">
                       <Badge variant="destructive" className="font-mono text-xs">
-                        {p?.estoqueAtual ?? 0} {p?.unidadeBase ?? ''}
+                        {p?.volumeEmbalagem > 0
+                          ? `${formatarEmbalagens(p.estoqueAtual, p.volumeEmbalagem)} emb. (${p.estoqueAtual} ${p.unidadeBase})`
+                          : `${p?.estoqueAtual ?? 0} ${p?.unidadeBase ?? ''}`
+                        }
                       </Badge>
-                      <p className="text-xs text-muted-foreground mt-1">Mín: {p?.alertaMin ?? 0}</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Mín: {p?.volumeEmbalagem > 0 ? `${formatarEmbalagens(p.alertaMin, p.volumeEmbalagem)} emb. (${p.alertaMin})` : p?.alertaMin ?? 0}
+                      </p>
                     </div>
                   </div>
                 ))}
@@ -242,8 +249,20 @@ export default function DashboardContent() {
                       <td className="py-3 px-2 text-muted-foreground hidden sm:table-cell">{p?.categoriaNome ?? ''}</td>
                       <td className="py-3 px-2 text-right font-mono">
                         {p?.estoqueAtual ?? 0} <span className="text-muted-foreground text-xs">{p?.unidadeBase ?? ''}</span>
+                        {p?.volumeEmbalagem > 0 && (
+                          <span className="block text-xs text-primary">
+                            ≈ {formatarEmbalagens(p.estoqueAtual, p.volumeEmbalagem)} emb.
+                          </span>
+                        )}
                       </td>
-                      <td className="py-3 px-2 text-right font-mono text-muted-foreground hidden sm:table-cell">{p?.alertaMin ?? 0}</td>
+                      <td className="py-3 px-2 text-right font-mono text-muted-foreground hidden sm:table-cell">
+                        {p?.alertaMin ?? 0}
+                        {p?.volumeEmbalagem > 0 && (
+                          <span className="block text-xs text-primary">
+                            ≈ {formatarEmbalagens(p.alertaMin, p.volumeEmbalagem)} emb.
+                          </span>
+                        )}
+                      </td>
                       <td className="py-3 px-2 text-center">
                         {emAlerta ? (
                           <Badge variant="destructive" className="text-xs">Baixo</Badge>

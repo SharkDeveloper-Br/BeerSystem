@@ -41,7 +41,7 @@ export async function POST(req: Request) {
 
     // Cria as entradas de estoque inicial (se houver) e finaliza o onboarding numa transação.
     await prisma.$transaction([
-      ...itens.map(i: any) =>
+      ...itens.map((i: any) =>
         prisma.movimentacao.create({
           data: {
             produtoId: i.produtoId,

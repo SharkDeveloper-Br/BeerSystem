@@ -132,7 +132,7 @@ export async function POST(req: Request) {
       const pedido = await prisma.$transaction(async (tx: any) => {
         // Bloqueia a venda quando algum produto acabou ou não tem saldo suficiente
         const erroEstoque = await verificarEstoqueSuficiente(
-          movimentacoesData.map(m: any) => ({ produtoId: m.produtoId, quantidadeBase: m.quantidadeBase })),
+          movimentacoesData.map((m: any) => ({ produtoId: m.produtoId, quantidadeBase: m.quantidadeBase })),
           adegaId,
           tx
         );
@@ -144,7 +144,7 @@ export async function POST(req: Request) {
           data: { total, usuarioId: user.id, adegaId },
         });
         await tx.movimentacao.createMany({
-          data: movimentacoesData.map(m: any) => ({ ...m, pedidoId: novoPedido.id })),
+          data: movimentacoesData.map((m: any) => ({ ...m, pedidoId: novoPedido.id })),
         });
         return novoPedido;
       }, { isolationLevel: 'Serializable' });

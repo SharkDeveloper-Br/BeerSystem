@@ -27,6 +27,7 @@ interface Produto {
   ativo: boolean;
   categoria: { id: string; nome: string };
   unidadesVenda: { id: string; nome: string; fator: number; preco: number; principal: boolean }[];
+  volumeEmbalagem: number;
 }
 
 interface Categoria {
@@ -35,25 +36,29 @@ interface Categoria {
 }
 
 export default function ProdutosContent() {
-  const { status } = useSession() || {};
+  const { data: session, status } = useSession() || {};
+  const isDono = (session?.user as any)?.papel === 'DONO';
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Produto | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filtroCategoria, setFiltroCategoria] = useState('');
 
   // Form state
   const [nome, setNome] = useState('');
   const [categoriaId, setCategoriaId] = useState('');
   const [unidadeBase, setUnidadeBase] = useState<'ML' | 'UN'>('ML');
   const [alertaMin, setAlertaMin] = useState('');
+  const [volumeEmbalagem, setVolumeEmbalagem] = useState('');
   const [unidadesVenda, setUnidadesVenda] = useState<UnidadeVendaForm[]>([{ nome: '', fator: 1, preco: 0, principal: true }]);
 
-  const loadData = async () => {
+  const loadData = async (catFilter?: string) => {
     try {
+      const url = catFilter ? `/api/produtos?categoriaId=${catFilter}` : '/api/produtos';
       const [prods, cats] = await Promise.all([
-        fetch('/api/produtos').then(r => r.json()),
+        fetch(url).then(r => r.json()),
         fetch('/api/categorias').then(r => r.json()),
       ]);
       setProdutos(prods ?? []);
@@ -72,6 +77,7 @@ export default function ProdutosContent() {
     setCategoriaId(categorias?.[0]?.id ?? '');
     setUnidadeBase('ML');
     setAlertaMin('');
+    setVolumeEmbalagem('');
     setUnidadesVenda([{ nome: '', fator: 1, preco: 0, principal: true }]);
     setDialogOpen(true);
   };
@@ -82,6 +88,7 @@ export default function ProdutosContent() {
     setCategoriaId(p?.categoriaId ?? '');
     setUnidadeBase((p?.unidadeBase as 'ML' | 'UN') ?? 'ML');
     setAlertaMin(String(p?.alertaMin ?? 0));
+    setVolumeEmbalagem(String(p?.volumeEmbalagem ?? 0));
     setUnidadesVenda(
       (p?.unidadesVenda ?? []).map((u: any) => ({ id: u?.id, nome: u?.nome ?? '', fator: u?.fator ?? 1, preco: u?.preco ?? 0, principal: u?.principal ?? false }))
     );
@@ -99,6 +106,7 @@ export default function ProdutosContent() {
         categoriaId,
         unidadeBase,
         alertaMin: parseInt(alertaMin) || 0,
+        volumeEmbalagem: parseInt(volumeEmbalagem) || 0,
         unidadesVenda: validUnits,
       };
       const url = editing ? `/api/produtos/${editing.id}` : '/api/produtos';
@@ -158,14 +166,31 @@ export default function ProdutosContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-display font-bold tracking-tight">Produtos</h1>
           <p className="text-muted-foreground mt-1">Gerencie os produtos do estoque</p>
         </div>
-        <Button onClick={openCreate}>
-          <Plus className="w-4 h-4 mr-2" /> Novo Produto
-        </Button>
+        <div className="flex items-center gap-2">
+          <select
+            value={filtroCategoria}
+            onChange={(e) => {
+              const val = e.target.value;
+              setFiltroCategoria(val);
+              setLoading(true);
+              loadData(val || undefined);
+            }}
+            className="h-10 rounded-lg border border-border bg-card px-3 text-sm"
+          >
+            <option value="">Todas as categorias</option>
+            {categorias.map((c) => (
+              <option key={c.id} value={c.id}>{c.nome}</option>
+            ))}
+          </select>
+          <Button onClick={openCreate}>
+            <Plus className="w-4 h-4 mr-2" /> Novo Produto
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -203,7 +228,7 @@ export default function ProdutosContent() {
                       </Badge>
                     </td>
                     <td className="py-3 px-2 text-right">
-                      <div className="flex items-center justify-end gap-1">
+                      {isDono && <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="icon" onClick={() => openEdit(p)} title="Editar">
                           <Edit className="w-4 h-4" />
                         </Button>
@@ -213,7 +238,7 @@ export default function ProdutosContent() {
                         <Button variant="ghost" size="icon" className="text-red-500 hover:text-red-600" onClick={() => handleDelete(p)} title="Excluir">
                           <Trash2 className="w-4 h-4" />
                         </Button>
-                      </div>
+                      </div>}
                     </td>
                   </tr>
                 ))}
@@ -270,6 +295,20 @@ export default function ProdutosContent() {
                 <Label>Alerta Mínimo ({unidadeBase})</Label>
                 <Input type="number" value={alertaMin} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAlertaMin(e.target.value)} placeholder="0" />
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Volume da embalagem ({unidadeBase})</Label>
+              <Input
+                type="number"
+                min="0"
+                value={volumeEmbalagem}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setVolumeEmbalagem(e.target.value)}
+                placeholder="Ex: 970"
+              />
+              <p className="text-xs text-muted-foreground">
+                Quantidade de {unidadeBase} por embalagem que chega no estoque. Deixe 0 para não usar.
+              </p>
             </div>
 
             <div className="space-y-2">

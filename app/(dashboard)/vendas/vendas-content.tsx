@@ -6,6 +6,7 @@ import {
   Trash2, Layers, X, Beer, Package, AlertTriangle, Printer
 } from 'lucide-react';
 import { imprimirPedido } from '@/lib/recibo';
+import { formatarEmbalagens, statusEstoque } from '@/lib/estoque';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,6 +29,8 @@ interface Produto {
   categoria: { nome: string };
   unidadesVenda: UnidadeVenda[];
   estoqueAtual?: number;
+  volumeEmbalagem?: number;
+  alertaMin?: number;
 }
 
 interface ComboItemRef {
@@ -469,7 +472,20 @@ export default function VendasContent() {
                         {principal && (
                           <p className="font-bold text-primary mt-2 font-mono">{brl(principal.preco)}<span className="text-[10px] text-muted-foreground font-sans ml-1">/ {principal.nome}</span></p>
                         )}
-                        <p className="text-[10px] text-muted-foreground mt-1">Estoque: {estoquePorProduto.get(p.id) ?? 0} {p.unidadeBase}</p>
+                        <p className="text-[10px] text-muted-foreground mt-1">
+                          Estoque: {estoquePorProduto.get(p.id) ?? 0} {p.unidadeBase}
+                          {p.volumeEmbalagem && p.volumeEmbalagem > 0 && (
+                            <span className="ml-1 text-primary font-medium">
+                              (≈ {formatarEmbalagens(estoquePorProduto.get(p.id) ?? 0, p.volumeEmbalagem)} emb.)
+                            </span>
+                          )}
+                        </p>
+                        {(() => {
+                          const st = statusEstoque(estoquePorProduto.get(p.id) ?? 0, p.alertaMin ?? 0, p.volumeEmbalagem ?? 0);
+                          if (st === 'critico') return <Badge variant="destructive" className="text-[10px] mt-1">BAIXO</Badge>;
+                          if (st === 'baixo') return <Badge variant="outline" className="text-[10px] mt-1 border-yellow-500 text-yellow-500">ACABANDO</Badge>;
+                          return null;
+                        })()}
                       </>
                     )}
                   </button>

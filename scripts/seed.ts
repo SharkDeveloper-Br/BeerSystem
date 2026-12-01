@@ -72,6 +72,13 @@ async function main() {
     data: { adegaId: adegaLoja.id },
   });
 
+  // --- Categoria padrão ---
+  await prisma.categoria.upsert({
+    where: { id: 'nao-classificado' },
+    update: {},
+    create: { id: 'nao-classificado', nome: 'Não Classificado' },
+  });
+
   // --- Categorias ---
   const categorias = [
     { nome: 'Destilados' },
@@ -97,7 +104,8 @@ async function main() {
       nome: 'Absolut Vodka',
       categoriaId: catMap['Destilados'],
       unidadeBase: 'ML' as const,
-      alertaMin: 2000,
+      volumeEmbalagem: 750,
+      alertaMin: 1500,
       unidades: [
         { nome: 'Dose', fator: 50, preco: 12, principal: true },
         { nome: 'Garrafa 750ml', fator: 750, preco: 120, principal: false },
@@ -107,7 +115,8 @@ async function main() {
       nome: 'Johnnie Walker Red',
       categoriaId: catMap['Destilados'],
       unidadeBase: 'ML' as const,
-      alertaMin: 1500,
+      volumeEmbalagem: 1000,
+      alertaMin: 2000,
       unidades: [
         { nome: 'Dose', fator: 50, preco: 15, principal: true },
         { nome: 'Garrafa 1L', fator: 1000, preco: 160, principal: false },
@@ -117,6 +126,7 @@ async function main() {
       nome: 'Tanqueray Gin',
       categoriaId: catMap['Destilados'],
       unidadeBase: 'ML' as const,
+      volumeEmbalagem: 750,
       alertaMin: 1500,
       unidades: [
         { nome: 'Dose', fator: 50, preco: 16, principal: true },
@@ -127,7 +137,8 @@ async function main() {
       nome: 'Bacardi Rum',
       categoriaId: catMap['Destilados'],
       unidadeBase: 'ML' as const,
-      alertaMin: 1000,
+      volumeEmbalagem: 980,
+      alertaMin: 1960,
       unidades: [
         { nome: 'Dose', fator: 50, preco: 12, principal: true },
         { nome: 'Garrafa 980ml', fator: 980, preco: 110, principal: false },
@@ -137,6 +148,7 @@ async function main() {
       nome: 'Heineken Long Neck',
       categoriaId: catMap['Cervejas'],
       unidadeBase: 'UN' as const,
+      volumeEmbalagem: 1,
       alertaMin: 24,
       unidades: [
         { nome: 'Unidade', fator: 1, preco: 9, principal: true },
@@ -147,6 +159,7 @@ async function main() {
       nome: 'Brahma Chopp Lata',
       categoriaId: catMap['Cervejas'],
       unidadeBase: 'UN' as const,
+      volumeEmbalagem: 1,
       alertaMin: 30,
       unidades: [
         { nome: 'Lata', fator: 1, preco: 7, principal: true },
@@ -157,6 +170,7 @@ async function main() {
       nome: 'Corona Extra',
       categoriaId: catMap['Cervejas'],
       unidadeBase: 'UN' as const,
+      volumeEmbalagem: 1,
       alertaMin: 12,
       unidades: [
         { nome: 'Garrafa', fator: 1, preco: 11, principal: true },
@@ -167,6 +181,7 @@ async function main() {
       nome: 'Red Bull 250ml',
       categoriaId: catMap['Energéticos'],
       unidadeBase: 'UN' as const,
+      volumeEmbalagem: 1,
       alertaMin: 12,
       unidades: [
         { nome: 'Lata', fator: 1, preco: 10, principal: true },
@@ -177,6 +192,7 @@ async function main() {
       nome: 'Monster Energy',
       categoriaId: catMap['Energéticos'],
       unidadeBase: 'UN' as const,
+      volumeEmbalagem: 1,
       alertaMin: 6,
       unidades: [
         { nome: 'Lata', fator: 1, preco: 11, principal: true },
@@ -186,6 +202,7 @@ async function main() {
       nome: 'Casillero del Diablo Cabernet',
       categoriaId: catMap['Vinhos'],
       unidadeBase: 'ML' as const,
+      volumeEmbalagem: 750,
       alertaMin: 3000,
       unidades: [
         { nome: 'Taça', fator: 150, preco: 18, principal: true },
@@ -196,6 +213,7 @@ async function main() {
       nome: 'Miolo Merlot',
       categoriaId: catMap['Vinhos'],
       unidadeBase: 'ML' as const,
+      volumeEmbalagem: 750,
       alertaMin: 2250,
       unidades: [
         { nome: 'Taça', fator: 150, preco: 16, principal: true },
@@ -206,6 +224,7 @@ async function main() {
       nome: 'Coca-Cola Lata',
       categoriaId: catMap['Refrigerantes'],
       unidadeBase: 'UN' as const,
+      volumeEmbalagem: 1,
       alertaMin: 24,
       unidades: [
         { nome: 'Lata', fator: 1, preco: 6, principal: true },
@@ -218,6 +237,13 @@ async function main() {
     // Check if product already exists
     const existing = await prisma.produto.findFirst({ where: { nome: prod.nome } });
     if (existing) {
+      await prisma.produto.update({
+        where: { id: existing.id },
+        data: {
+          volumeEmbalagem: prod.volumeEmbalagem,
+          alertaMin: prod.alertaMin,
+        },
+      });
       produtoIds.push(existing.id);
       continue;
     }
@@ -226,6 +252,7 @@ async function main() {
         nome: prod.nome,
         categoriaId: prod.categoriaId,
         unidadeBase: prod.unidadeBase,
+        volumeEmbalagem: prod.volumeEmbalagem,
         alertaMin: prod.alertaMin,
         unidadesVenda: {
           create: prod.unidades,

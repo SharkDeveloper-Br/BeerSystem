@@ -24,14 +24,17 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
     if (!(session as any)?.user || ((session as any).user as any)?.papel !== 'DONO') {
       return NextResponse.json({ error: 'Sem permissão' }, { status: 403 });
     }
-    const produtosVinculados = await prisma.produto.count({ where: { categoriaId: params?.id } });
-    if (produtosVinculados > 0) {
-      return NextResponse.json(
-        { error: 'Esta categoria possui produtos vinculados e não pode ser excluída. Transfira ou remova os produtos primeiro.' },
-        { status: 400 }
-      );
+    const id = params?.id;
+    if (id === 'nao-classificado') {
+      return NextResponse.json({ error: 'Não é possível excluir a categoria padrão' }, { status: 400 });
     }
-    await prisma.categoria.delete({ where: { id: params?.id } });
+    await prisma.$transaction(async (tx: any) => {
+      await tx.produto.updateMany({
+        where: { categoriaId: id },
+        data: { categoriaId: 'nao-classificado' },
+      });
+      await tx.categoria.delete({ where: { id } });
+    });
     return NextResponse.json({ ok: true });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message ?? 'Erro' }, { status: 500 });

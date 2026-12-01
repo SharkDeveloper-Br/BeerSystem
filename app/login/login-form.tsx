@@ -23,7 +23,9 @@ export default function LoginForm() {
         password,
         redirect: false,
       });
-      if (res?.error) {
+      if (res?.error === 'BLOQUEADO') {
+        toast.error('Muitas tentativas erradas. Tente de novo em 15 minutos.');
+      } else if (res?.error) {
         toast.error('Email ou senha inválidos');
       } else {
         router.replace('/dashboard');

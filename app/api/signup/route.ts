@@ -10,6 +10,10 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
     const sUser = (session as any)?.user;
     const papelAtual = sUser?.papel;
+    // Só DONO/ADEGA criam contas (tela Usuários); sem cadastro público
+    if (papelAtual !== 'DONO' && papelAtual !== 'ADEGA') {
+      return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    }
     const body = await req.json();
     const { email, password, nome, papel, adegaId } = body;
     if (!email || !password || !nome) {
@@ -22,7 +26,6 @@ export async function POST(req: Request) {
 
     let assignedPapel = 'FUNCIONARIO';
     let assignedAdegaId: string | null = null;
-    let assignedAtivo = true;
 
     if (papelAtual === 'DONO') {
       assignedPapel = papel ?? 'FUNCIONARIO';
@@ -31,19 +34,13 @@ export async function POST(req: Request) {
       if (assignedPapel !== 'DONO' && !assignedAdegaId) {
         return NextResponse.json({ error: 'Selecione a adega deste usuário' }, { status: 400 });
       }
-    } else if (papelAtual === 'ADEGA') {
+    } else {
       // Adega só cria funcionários da própria loja
       assignedPapel = 'FUNCIONARIO';
       assignedAdegaId = sUser?.adegaId ?? null;
       if (!assignedAdegaId) {
         return NextResponse.json({ error: 'Sua conta não está vinculada a uma adega' }, { status: 400 });
       }
-    } else {
-      // Auto-cadastro sem sessão: cria um funcionário PENDENTE (inativo e sem adega).
-      // A conta não consegue acessar até um DONO/ADEGA ativar e vincular a uma loja.
-      assignedPapel = 'FUNCIONARIO';
-      assignedAdegaId = null;
-      assignedAtivo = false;
     }
 
     const hash = await bcrypt.hash(password, 10);
@@ -54,7 +51,6 @@ export async function POST(req: Request) {
         nome,
         papel: assignedPapel as any,
         adegaId: assignedAdegaId,
-        ativo: assignedAtivo,
       },
     });
     return NextResponse.json({ id: user.id, nome: user.nome, email: user.email, papel: user.papel });

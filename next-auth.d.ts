@@ -35,6 +35,7 @@ declare module 'next-auth/jwt' {
     adegaId?: string | null;
     adegaNome?: string | null;
     primeiroAcesso?: boolean;
+    bloqueado?: boolean;
   }
 }
 

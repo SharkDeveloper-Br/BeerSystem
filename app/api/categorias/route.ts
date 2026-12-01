@@ -8,6 +8,12 @@ export async function GET() {
   try {
     const session = await getServerSession(authOptions);
     if (!(session as any)?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    // Garante que a categoria padrão existe
+    await prisma.categoria.upsert({
+      where: { id: 'nao-classificado' },
+      update: {},
+      create: { id: 'nao-classificado', nome: 'Não Classificado' },
+    });
     const categorias = await prisma.categoria.findMany({
       orderBy: { nome: 'asc' },
       include: { _count: { select: { produtos: true } } },

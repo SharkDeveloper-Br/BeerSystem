@@ -33,8 +33,8 @@ export async function GET(req: Request) {
     // Isolamento por adega
     if (user.papel === 'DONO') {
       if (adegaIdParam) where.adegaId = adegaIdParam;
-    } else if (user.adegaId) {
-      where.adegaId = user.adegaId;
+    } else {
+      where.adegaId = user.adegaId ?? '__none__'; // sem adega = não vê nada
     }
     if (de || ate) {
       where.createdAt = {};
@@ -80,7 +80,7 @@ export async function POST(req: Request) {
     if (!(session as any)?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     const user = (session as any).user as any;
     const body = await req.json();
-    const { produtoId, tipo, quantidadeBase, unidadeVendaId, quantidadeVenda, observacao } = body;
+    const { produtoId, tipo, quantidadeBase, unidadeVendaId, quantidadeVenda, observacao, porEmbalagem } = body;
     if (!produtoId || !tipo || quantidadeBase === undefined || quantidadeBase === null) {
       return NextResponse.json({ error: 'Dados incompletos' }, { status: 400 });
     }
@@ -90,7 +90,17 @@ export async function POST(req: Request) {
     // Confirma no banco que a unidade de venda pertence ao produto informado
     const rel = await validarProdutoUnidade(produtoId, unidadeVendaId);
     if (!rel.ok) return NextResponse.json({ error: rel.error }, { status: rel.status });
-    const qtdBaseRes = normalizarQuantidade(Number(quantidadeBase), 'quantidade');
+    let qtdBaseInput = Number(quantidadeBase);
+    if (porEmbalagem) {
+      const prod = await prisma.produto.findUnique({
+        where: { id: produtoId },
+        select: { volumeEmbalagem: true },
+      });
+      if (prod?.volumeEmbalagem && prod.volumeEmbalagem > 0) {
+        qtdBaseInput = qtdBaseInput * prod.volumeEmbalagem;
+      }
+    }
+    const qtdBaseRes = normalizarQuantidade(qtdBaseInput, 'quantidade');
     if (!qtdBaseRes.ok) return NextResponse.json({ error: qtdBaseRes.error }, { status: qtdBaseRes.status });
     let qtdVenda: number | null = null;
     if (quantidadeVenda !== undefined && quantidadeVenda !== null && quantidadeVenda !== '') {

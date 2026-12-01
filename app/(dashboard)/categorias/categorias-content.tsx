@@ -16,6 +16,12 @@ interface Categoria {
   _count?: { produtos: number };
 }
 
+interface ProdutoSimples {
+  id: string;
+  nome: string;
+  categoriaId: string;
+}
+
 export default function CategoriasContent() {
   const { status } = useSession() || {};
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -23,6 +29,7 @@ export default function CategoriasContent() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Categoria | null>(null);
   const [nome, setNome] = useState('');
+  const [produtosCategoria, setProdutosCategoria] = useState<ProdutoSimples[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   const loadData = async () => {
@@ -35,8 +42,22 @@ export default function CategoriasContent() {
 
   useEffect(() => { if (status === 'authenticated') loadData(); }, [status]);
 
-  const openCreate = () => { setEditing(null); setNome(''); setDialogOpen(true); };
-  const openEdit = (c: Categoria) => { setEditing(c); setNome(c?.nome ?? ''); setDialogOpen(true); };
+  const openCreate = () => { setEditing(null); setNome(''); setProdutosCategoria([]); setDialogOpen(true); };
+  const openEdit = async (c: Categoria) => {
+    setEditing(c);
+    setNome(c?.nome ?? '');
+    if (c?.id && c?.id !== 'nao-classificado') {
+      try {
+        const prods = await fetch(`/api/produtos?categoriaId=${c.id}`).then(r => r.json());
+        setProdutosCategoria(Array.isArray(prods) ? prods.map((p: any) => ({ id: p.id, nome: p.nome, categoriaId: p.categoriaId })) : []);
+      } catch {
+        setProdutosCategoria([]);
+      }
+    } else {
+      setProdutosCategoria([]);
+    }
+    setDialogOpen(true);
+  };
 
   const handleSubmit = async () => {
     if (!nome) { toast.error('Nome obrigatório'); return; }
@@ -91,10 +112,12 @@ export default function CategoriasContent() {
                     <p className="text-xs text-muted-foreground">{c?._count?.produtos ?? 0} produtos</p>
                   </div>
                 </div>
-                <div className="flex gap-1">
-                  <Button variant="ghost" size="icon" onClick={() => openEdit(c)}><Edit className="w-4 h-4" /></Button>
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(c?.id ?? '')}><Trash2 className="w-4 h-4" /></Button>
-                </div>
+                {c?.id !== 'nao-classificado' && (
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="icon" onClick={() => openEdit(c)}><Edit className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => handleDelete(c?.id ?? '')}><Trash2 className="w-4 h-4" /></Button>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -107,8 +130,43 @@ export default function CategoriasContent() {
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>Nome</Label>
-              <Input value={nome} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNome(e.target.value)} placeholder="Ex: Destilados" />
+              <Input value={nome} disabled={editing?.id === 'nao-classificado'} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNome(e.target.value)} placeholder="Ex: Destilados" />
             </div>
+            {editing?.id !== 'nao-classificado' && produtosCategoria.length > 0 && (
+              <div className="space-y-2">
+                <Label>Produtos nesta categoria</Label>
+                <div className="space-y-2 max-h-60 overflow-y-auto">
+                  {produtosCategoria.map((p) => (
+                    <div key={p.id} className="flex items-center gap-2 p-2 rounded-lg border border-border">
+                      <span className="flex-1 text-sm truncate">{p.nome}</span>
+                      <select
+                        value={p.categoriaId}
+                        onChange={async (e) => {
+                          const novaCategoria = e.target.value;
+                          try {
+                            await fetch(`/api/produtos/${p.id}`, {
+                              method: 'PUT',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ categoriaId: novaCategoria }),
+                            });
+                            toast.success(`${p.nome} movido`);
+                            setProdutosCategoria(prev => prev.filter(x => x.id !== p.id));
+                            loadData();
+                          } catch {
+                            toast.error('Erro ao mover produto');
+                          }
+                        }}
+                        className="h-8 rounded border border-input bg-background px-2 text-sm"
+                      >
+                        {categorias.map(c => (
+                          <option key={c.id} value={c.id}>{c.nome}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="secondary" onClick={() => setDialogOpen(false)}>Cancelar</Button>

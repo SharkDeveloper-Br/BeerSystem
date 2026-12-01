@@ -41,7 +41,30 @@ export function normalizarQuantidade(valor: unknown, campo = 'quantidade'): Resu
   return { ok: true, data: num };
 }
 
-export type ItemValidado = { produtoId: string; unidadeVendaId: string; quantidade: number };
+export type UnidadeVendaValidada = { id?: string; nome: string; fator: number; preco: number; principal: boolean };
+
+/** Fator <= 0 faria a venda somar estoque; preço negativo baixaria o caixa. */
+export function validarUnidadesVenda(lista: unknown): Resultado<UnidadeVendaValidada[]> {
+  if (lista === undefined || lista === null) return { ok: true, data: [] };
+  if (!Array.isArray(lista)) return { ok: false, error: 'Unidades de venda inválidas', status: 400 };
+  const out: UnidadeVendaValidada[] = [];
+  for (const uv of lista as any[]) {
+    const fator = normalizarQuantidade(uv?.fator ?? 1, 'quantidade por unidade de venda');
+    if (!fator.ok) return fator;
+    const preco = normalizarPreco(uv?.preco, 'preço');
+    if (!preco.ok) return preco;
+    out.push({
+      ...(typeof uv?.id === 'string' && uv.id ? { id: uv.id } : {}),
+      nome: String(uv?.nome ?? ''),
+      fator: fator.data,
+      preco: preco.data,
+      principal: !!uv?.principal,
+    });
+  }
+  return { ok: true, data: out };
+}
+
+export type ItemValidado ={ produtoId: string; unidadeVendaId: string; quantidade: number };
 
 /**
  * Confirma no banco que cada unidade de venda pertence de fato ao produto informado
