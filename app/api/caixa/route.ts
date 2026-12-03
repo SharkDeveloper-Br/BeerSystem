@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { inicioDiaBR, fimDiaBR, hojeBR } from '@/lib/datas';
+import { calcularTroco } from '@/lib/caixa';
 
 // GET /api/caixa?de=&ate=&adegaId=&usuarioId=  -> pedidos do período + total vendido
 export async function GET(req: Request) {
@@ -70,6 +71,9 @@ export async function GET(req: Request) {
       return {
         id: p.id,
         total: p.total ?? 0,
+        formaPagamento: p.formaPagamento,
+        valorRecebido: p.valorRecebido ?? null,
+        troco: calcularTroco(p.total ?? 0, p.valorRecebido),
         usuarioNome: p.usuario?.nome ?? '',
         createdAt: p.createdAt,
         itens,
@@ -100,6 +104,7 @@ export async function GET(req: Request) {
         usuarioNome: m.usuario?.nome ?? '',
         createdAt: m.createdAt,
         avulsa: true,
+        formaPagamento: 'DINHEIRO',
         itens: [
           {
             produtoNome: m.produto?.nome ?? '',

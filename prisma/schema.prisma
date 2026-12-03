@@ -26,6 +26,12 @@ enum TipoMovimentacao {
   PERDA
 }
 
+enum FormaPagamento {
+  DINHEIRO
+  PIX
+  CARTAO
+}
+
 model Adega {
   id             String         @id @default(cuid())
   nome           String
@@ -37,6 +43,7 @@ model Adega {
   movimentacoes  Movimentacao[]
   pedidos        Pedido[]
   combos         Combo[]
+  turnos         Turno[]
 }
 
 model User {
@@ -52,6 +59,8 @@ model User {
   adega         Adega?          @relation(fields: [adegaId], references: [id])
   movimentacoes Movimentacao[]
   pedidos       Pedido[]
+  turnosAbertos Turno[]         @relation("TurnoAbertoPor")
+  turnosFechados Turno[]        @relation("TurnoFechadoPor")
 
   @@index([adegaId])
 }
@@ -153,6 +162,9 @@ model Movimentacao {
 model Pedido {
   id            String         @id @default(cuid())
   total         Float          @default(0)
+  formaPagamento FormaPagamento @default(DINHEIRO)
+  // Só em dinheiro: quanto o cliente entregou. Troco = valorRecebido - total
+  valorRecebido Float?
   usuarioId     String
   adegaId       String?
   impressoes    Int            @default(0)
@@ -164,4 +176,27 @@ model Pedido {
   @@index([usuarioId])
   @@index([adegaId])
   @@index([createdAt])
+}
+
+// Turno de caixa: abre com saldo inicial, fecha com o valor contado de cada forma.
+// O esperado fica salvo no fechamento para o histórico não mudar depois.
+model Turno {
+  id               String    @id @default(cuid())
+  adegaId          String
+  abertoPorId      String
+  fechadoPorId     String?
+  saldoInicial     Float
+  abertoEm         DateTime  @default(now())
+  fechadoEm        DateTime?
+  esperadoDinheiro Float?
+  esperadoPix      Float?
+  esperadoCartao   Float?
+  contadoDinheiro  Float?
+  contadoPix       Float?
+  contadoCartao    Float?
+  adega            Adega     @relation(fields: [adegaId], references: [id])
+  abertoPor        User      @relation("TurnoAbertoPor", fields: [abertoPorId], references: [id])
+  fechadoPor       User?     @relation("TurnoFechadoPor", fields: [fechadoPorId], references: [id])
+
+  @@index([adegaId, fechadoEm])
 }

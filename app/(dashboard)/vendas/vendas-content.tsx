@@ -89,8 +89,10 @@ export default function VendasContent() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [histOpen, setHistOpen] = useState(false);
   const [produtoDialog, setProdutoDialog] = useState<Produto | null>(null);
-  const [ultimoPedido, setUltimoPedido] = useState<{ id: string; total: number } | null>(null);
+  const [ultimoPedido, setUltimoPedido] = useState<{ id: string; total: number; valorRecebido: number | null; troco: number | null } | null>(null);
+  const [recebido, setRecebido] = useState('');
   const [imprimindo, setImprimindo] = useState<string | null>(null);
+  const [formaPagamento, setFormaPagamento] = useState<'' | 'DINHEIRO' | 'PIX' | 'CARTAO'>('');
 
   const imprimir = async (id: string) => {
     setImprimindo(id);
@@ -170,6 +172,10 @@ export default function VendasContent() {
   const mostrarProdutos = categoriaAtiva !== 'COMBOS';
 
   const total = cart.reduce((s: number, i: CartItem) => s + i.precoUnit * i.quantidade, 0);
+  // Aceita "20" e "20,50"; NaN quando vazio
+  const recebidoNum = recebido.trim() ? Number(recebido.trim().replace(',', '.')) : NaN;
+  const trocoAoVivo = Math.round((recebidoNum - Math.round(total * 100) / 100) * 100) / 100;
+  const dinheiroOk = formaPagamento !== 'DINHEIRO' || (Number.isFinite(recebidoNum) && trocoAoVivo >= 0);
   const totalItens = cart.reduce((s: number, i: CartItem) => s + i.quantidade, 0);
 
   // ----- Controle de estoque -----
@@ -310,6 +316,8 @@ export default function VendasContent() {
   const finalizar = async () => {
     if (cart.length === 0) { toast.error('Adicione itens ao pedido'); return; }
     if (isDono && !selectedAdega) { toast.error('Selecione a adega para registrar a venda'); return; }
+    if (!formaPagamento) { toast.error('Escolha a forma de pagamento'); return; }
+    if (!dinheiroOk) { toast.error('Valor recebido menor que o total'); return; }
     setSubmitting(true);
     try {
       const itens = cart.filter((c: CartItem) => c.tipo === 'produto').map((c: CartItem) => ({
@@ -321,13 +329,19 @@ export default function VendasContent() {
       const res = await fetch('/api/vendas', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ itens, combos: combosSel, adegaId: isDono ? selectedAdega : undefined }),
+        body: JSON.stringify({
+          itens, combos: combosSel, formaPagamento,
+          valorRecebido: formaPagamento === 'DINHEIRO' ? recebidoNum : undefined,
+          adegaId: isDono ? selectedAdega : undefined,
+        }),
       });
       const criado = await res.json();
       if (!res.ok) throw new Error(criado?.error ?? 'Erro');
       toast.success('Pedido registrado com sucesso!');
-      if (criado?.pedidoId) setUltimoPedido({ id: criado.pedidoId, total: criado?.total ?? 0 });
+      if (criado?.pedidoId) setUltimoPedido({ id: criado.pedidoId, total: criado?.total ?? 0, valorRecebido: criado?.valorRecebido ?? null, troco: criado?.troco ?? null });
       setCart([]);
+      setFormaPagamento('');
+      setRecebido('');
       const adegaQuery = isDono && selectedAdega ? `&adegaId=${selectedAdega}` : '';
       const [movs, prods] = await Promise.all([
         fetch('/api/movimentacoes?tipo=VENDA&limit=50').then(r => r.json()),
@@ -538,11 +552,43 @@ export default function VendasContent() {
                 <span className="text-2xl font-bold font-mono text-primary">{brl(total)}</span>
               </div>
 
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Forma de pagamento">
+                {([['DINHEIRO', 'Dinheiro'], ['PIX', 'Pix'], ['CARTAO', 'Cartão']] as const).map(([v, label]) => (
+                  <Button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={formaPagamento === v}
+                    variant={formaPagamento === v ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setFormaPagamento(v)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+
+              {formaPagamento === 'DINHEIRO' && (
+                <div className="grid grid-cols-2 gap-2 items-end">
+                  <div>
+                    <label htmlFor="valor-recebido" className="text-xs text-muted-foreground">Valor recebido</label>
+                    <Input id="valor-recebido" inputMode="decimal" placeholder="0,00" value={recebido} autoFocus
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRecebido(e.target.value)} />
+                  </div>
+                  <div className="text-right" aria-live="polite">
+                    <p className="text-xs text-muted-foreground">Troco</p>
+                    <p className={`text-xl font-bold font-mono ${Number.isFinite(recebidoNum) && trocoAoVivo < 0 ? 'text-destructive' : 'text-emerald-500'}`}>
+                      {!Number.isFinite(recebidoNum) ? '—' : trocoAoVivo < 0 ? `Falta ${brl(-trocoAoVivo)}` : brl(trocoAoVivo)}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="flex gap-2">
                 {cart.length > 0 && (
                   <Button variant="secondary" onClick={() => setCart([])} className="shrink-0">Limpar</Button>
                 )}
-                <Button onClick={finalizar} disabled={submitting || cart.length === 0} className="flex-1">
+                <Button onClick={finalizar} disabled={submitting || cart.length === 0 || !formaPagamento || !dinheiroOk} className="flex-1">
                   {submitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Check className="w-4 h-4 mr-2" />}
                   Finalizar Pedido
                 </Button>
@@ -612,6 +658,12 @@ export default function VendasContent() {
               <p className="font-mono font-semibold">#{ultimoPedido?.id.slice(-6).toUpperCase()}</p>
               <p className="text-sm text-muted-foreground pt-2">Valor pago</p>
               <p className="text-xl font-bold text-primary font-mono">{brl(ultimoPedido?.total ?? 0)}</p>
+              {ultimoPedido?.troco != null && (
+                <div className="flex justify-between pt-2 text-sm">
+                  <span className="text-muted-foreground">Recebido {brl(ultimoPedido.valorRecebido ?? 0)}</span>
+                  <span className="font-bold font-mono text-emerald-500">Troco {brl(ultimoPedido.troco)}</span>
+                </div>
+              )}
             </div>
             <div className="flex gap-2">
               <Button

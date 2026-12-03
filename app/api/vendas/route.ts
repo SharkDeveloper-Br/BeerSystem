@@ -3,8 +3,9 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { normalizarQuantidade } from '@/lib/validacao';
+import { normalizarQuantidade, normalizarPreco } from '@/lib/validacao';
 import { verificarEstoqueSuficiente } from '@/lib/estoque';
+import { ehForma, calcularTroco } from '@/lib/caixa';
 
 // Registra uma venda como um Pedido, agrupando as movimentações VENDA (ledger imutável).
 export async function POST(req: Request) {
@@ -18,6 +19,10 @@ export async function POST(req: Request) {
 
     if (itens.length === 0 && combos.length === 0) {
       return NextResponse.json({ error: 'Pedido vazio' }, { status: 400 });
+    }
+    const formaPagamento = body?.formaPagamento;
+    if (!ehForma(formaPagamento)) {
+      return NextResponse.json({ error: 'Escolha a forma de pagamento' }, { status: 400 });
     }
 
     // Determina a adega da venda (isolamento por loja)
@@ -127,6 +132,21 @@ export async function POST(req: Request) {
 
     total = Math.round(total * 100) / 100;
 
+    // Dinheiro: cliente informa quanto entregou; precisa cobrir o total
+    let valorRecebido: number | null = null;
+    if (formaPagamento === 'DINHEIRO') {
+      const raw = body?.valorRecebido;
+      if (raw === undefined || raw === null || raw === '') {
+        return NextResponse.json({ error: 'Informe o valor recebido em dinheiro' }, { status: 400 });
+      }
+      const rec = normalizarPreco(raw, 'valor recebido');
+      if (!rec.ok) return NextResponse.json({ error: rec.error }, { status: rec.status });
+      if (rec.data < total) {
+        return NextResponse.json({ error: 'Valor recebido é menor que o total do pedido' }, { status: 400 });
+      }
+      valorRecebido = rec.data;
+    }
+
     // Cria pedido + movimentações em transação serializável para evitar race condition de estoque
     try {
       const pedido = await prisma.$transaction(async (tx: any) => {
@@ -141,7 +161,7 @@ export async function POST(req: Request) {
         }
 
         const novoPedido = await tx.pedido.create({
-          data: { total, usuarioId: user.id, adegaId },
+          data: { total, formaPagamento, valorRecebido, usuarioId: user.id, adegaId },
         });
         await tx.movimentacao.createMany({
           data: movimentacoesData.map((m: any) => ({ ...m, pedidoId: novoPedido.id })),
@@ -149,7 +169,7 @@ export async function POST(req: Request) {
         return novoPedido;
       }, { isolationLevel: 'Serializable' });
 
-      return NextResponse.json({ ok: true, pedidoId: pedido.id, total, itens: movimentacoesData.length });
+      return NextResponse.json({ ok: true, pedidoId: pedido.id, total, valorRecebido, troco: calcularTroco(total, valorRecebido), itens: movimentacoesData.length });
     } catch (error: any) {
       const msg = error?.message ?? '';
       if (msg.startsWith('ESTOQUE:')) {

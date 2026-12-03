@@ -17,11 +17,16 @@ export interface Recibo {
   adegaNome: string | null;
   createdAt: string;
   total: number;
+  formaPagamento?: 'DINHEIRO' | 'PIX' | 'CARTAO';
+  valorRecebido?: number | null;
+  troco?: number | null;
   manual: boolean;
   itens: ReciboItem[];
 }
 
 const brl = (v: number) => `R$ ${Number(v ?? 0).toFixed(2).replace('.', ',')}`;
+
+const formaLabel: Record<string, string> = { DINHEIRO: 'Dinheiro', PIX: 'Pix', CARTAO: 'Cartão' };
 
 const esc = (s: string) =>
   String(s ?? '')
@@ -91,6 +96,11 @@ export function montarHtmlRecibo(r: Recibo): string {
   <table>${linhas}</table>
   <hr />
   <div class="total"><span>VALOR PAGO</span><span>${brl(r.total)}</span></div>
+  <div class="info">
+    ${r.formaPagamento ? `<div><span>Pagamento</span><span>${formaLabel[r.formaPagamento] ?? ''}</span></div>` : ''}
+    ${r.troco != null ? `<div><span>Recebido</span><span>${brl(r.valorRecebido ?? 0)}</span></div>
+    <div><span><b>TROCO</b></span><span><b>${brl(r.troco)}</b></span></div>` : ''}
+  </div>
   <div class="rodape">Impresso em ${fmtDataHora(new Date().toISOString())}</div>
 </body></html>`;
 }

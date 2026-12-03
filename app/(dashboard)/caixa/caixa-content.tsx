@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
+import TurnoCard from './turno-card';
 
 interface PedidoItem {
   produtoNome: string;
@@ -23,6 +24,9 @@ interface Pedido {
   createdAt: string;
   itens: PedidoItem[];
   avulsa?: boolean;
+  formaPagamento?: 'DINHEIRO' | 'PIX' | 'CARTAO';
+  valorRecebido?: number | null;
+  troco?: number | null;
 }
 interface UsuarioOpt { id: string; nome: string; papel: string; }
 interface CaixaData {
@@ -34,6 +38,7 @@ interface CaixaData {
 interface AdegaOpt { id: string; nome: string; }
 
 const brl = (v: number) => `R$ ${Number(v ?? 0).toFixed(2).replace('.', ',')}`;
+const formaLabel: Record<string, string> = { DINHEIRO: 'Dinheiro', PIX: 'Pix', CARTAO: 'Cartão' };
 const papelLabel: Record<string, string> = { DONO: 'Dono', ADEGA: 'Adega', FUNCIONARIO: 'Funcionário' };
 const fmtData = (iso: string) => {
   if (!iso) return '';
@@ -138,6 +143,9 @@ export default function CaixaContent() {
         )}
       </div>
 
+      {/* Turno fica fora do loading do período: não recarrega ao trocar filtro */}
+      {!(isDono && !selectedAdega) && <TurnoCard adegaId={isDono ? selectedAdega : undefined} />}
+
       {/* Filtros de período */}
       <Card>
         <CardContent className="p-4 flex flex-col md:flex-row md:items-end gap-3 flex-wrap">
@@ -223,12 +231,16 @@ export default function CaixaContent() {
                               {p.createdAt ? new Date(p.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : ''}
                             </span>
                             <Badge variant="secondary" className="text-[10px]">{p.usuarioNome}</Badge>
+                            {p.formaPagamento && (
+                              <Badge variant="outline" className="text-[10px]">{formaLabel[p.formaPagamento]}</Badge>
+                            )}
                             {p.avulsa && (
                               <Badge variant="outline" className="text-[10px]">Manual</Badge>
                             )}
                           </div>
                           <p className="text-xs text-muted-foreground mt-1 truncate">
                             {p.itens.length} {p.itens.length === 1 ? 'item' : 'itens'}
+                            {p.troco != null && ` · recebido ${brl(p.valorRecebido ?? 0)} · troco ${brl(p.troco)}`}
                           </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">

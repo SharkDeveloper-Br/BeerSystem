@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { calcularTroco } from '@/lib/caixa';
 
 // POST /api/recibo/[id] -> registra uma nova via de impressão e devolve os dados do recibo.
 // O id pode ser de um Pedido (venda pelo caixa) ou de uma movimentação de VENDA lançada manualmente.
@@ -69,6 +70,9 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
         adegaNome: pedido.adega?.nome ?? null,
         createdAt: pedido.createdAt,
         total: pedido.total ?? 0,
+        formaPagamento: pedido.formaPagamento,
+        valorRecebido: pedido.valorRecebido ?? null,
+        troco: calcularTroco(pedido.total ?? 0, pedido.valorRecebido),
         manual: false,
         itens,
       });
