@@ -285,6 +285,7 @@ async function main() {
     });
 
     // Algumas vendas
+    // shortcut: venda do seed não grava ConsumoLote (lote fica com saldo a mais); só banco local, usar consumirLotes se virar dado real
     const principal = prod.unidadesVenda.find((u: any) => u.principal) ?? prod.unidadesVenda[0];
     if (principal) {
       const vendasQty = Math.floor(Math.random() * 5) + 1;

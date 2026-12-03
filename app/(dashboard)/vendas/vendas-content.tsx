@@ -338,6 +338,7 @@ export default function VendasContent() {
       const criado = await res.json();
       if (!res.ok) throw new Error(criado?.error ?? 'Erro');
       toast.success('Pedido registrado com sucesso!');
+      if (criado?.aviso) toast.warning(criado.aviso);
       if (criado?.pedidoId) setUltimoPedido({ id: criado.pedidoId, total: criado?.total ?? 0, valorRecebido: criado?.valorRecebido ?? null, troco: criado?.troco ?? null });
       setCart([]);
       setFormaPagamento('');

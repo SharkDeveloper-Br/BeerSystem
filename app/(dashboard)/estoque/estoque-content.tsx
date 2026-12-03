@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
+import ValidadeCard from './validade-card';
 
 interface AdegaOpt { id: string; nome: string; }
 
@@ -31,6 +32,8 @@ export default function EstoqueContent() {
   const [quantidade, setQuantidade] = useState('');
   const [observacao, setObservacao] = useState('');
   const [porEmbalagem, setPorEmbalagem] = useState(false);
+  const [validade, setValidade] = useState('');
+  const [atualizarValidade, setAtualizarValidade] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoriaAtiva, setCategoriaAtiva] = useState('TODOS');
@@ -96,6 +99,7 @@ export default function EstoqueContent() {
           observacao: observacao || null,
           adegaId: isDono ? selectedAdega : undefined,
           porEmbalagem,
+          validade: tipo !== 'PERDA' && validade ? validade : undefined,
         }),
       });
       if (!res.ok) {
@@ -112,6 +116,8 @@ export default function EstoqueContent() {
       setQuantidade('');
       setObservacao('');
       setPorEmbalagem(false);
+      setValidade('');
+      setAtualizarValidade((n) => n + 1);
     } catch (err: any) {
       toast.error(err?.message ?? 'Erro ao registrar');
     } finally {
@@ -135,6 +141,10 @@ export default function EstoqueContent() {
         <h1 className="text-2xl md:text-3xl font-display font-bold tracking-tight">Gestão de Estoque</h1>
         <p className="text-muted-foreground mt-1">Registre entradas, ajustes e perdas escolhendo o produto no catálogo</p>
       </div>
+
+      {(!isDono || selectedAdega) && (
+        <ValidadeCard adegaId={isDono ? selectedAdega : undefined} atualizar={atualizarValidade} />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
         {/* Totem de produtos */}
@@ -265,6 +275,18 @@ export default function EstoqueContent() {
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) => setQuantidade(e.target.value)}
                     />
                   </div>
+                  {tipo !== 'PERDA' && (
+                    <div className="space-y-2">
+                      <Label htmlFor="validade-lote">Validade do lote (opcional)</Label>
+                      <Input
+                        id="validade-lote"
+                        type="date"
+                        value={validade}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setValidade(e.target.value)}
+                      />
+                      <p className="text-[11px] text-muted-foreground">Sem data, este lote sai por último na venda.</p>
+                    </div>
+                  )}
                   <div className="space-y-2">
                     <Label>Observação (opcional)</Label>
                     <Input

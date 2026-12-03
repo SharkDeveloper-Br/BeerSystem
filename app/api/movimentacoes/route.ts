@@ -4,8 +4,8 @@ import { prisma } from '@/lib/db';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { normalizarQuantidade, validarProdutoUnidade } from '@/lib/validacao';
-import { inicioDiaBR, fimDiaBR } from '@/lib/datas';
-import { verificarEstoqueSuficiente } from '@/lib/estoque';
+import { inicioDiaBR, fimDiaBR, hojeBR } from '@/lib/datas';
+import { verificarEstoqueSuficiente, consumirLotes } from '@/lib/estoque';
 
 const TIPOS_VALIDOS = ['ENTRADA', 'VENDA', 'AJUSTE', 'PERDA'];
 
@@ -80,7 +80,7 @@ export async function POST(req: Request) {
     if (!(session as any)?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     const user = (session as any).user as any;
     const body = await req.json();
-    const { produtoId, tipo, quantidadeBase, unidadeVendaId, quantidadeVenda, observacao, porEmbalagem } = body;
+    const { produtoId, tipo, quantidadeBase, unidadeVendaId, quantidadeVenda, observacao, porEmbalagem, validade, loteId } = body;
     if (!produtoId || !tipo || quantidadeBase === undefined || quantidadeBase === null) {
       return NextResponse.json({ error: 'Dados incompletos' }, { status: 400 });
     }
@@ -107,6 +107,21 @@ export async function POST(req: Request) {
       const qv = normalizarQuantidade(quantidadeVenda, 'quantidade');
       if (!qv.ok) return NextResponse.json({ error: qv.error }, { status: qv.status });
       qtdVenda = qv.data;
+    }
+    // Validade só vale para lote (entrada/ajuste); formato YYYY-MM-DD
+    let validadeData: Date | null = null;
+    if (validade !== undefined && validade !== null && validade !== '') {
+      if (tipo !== 'ENTRADA' && tipo !== 'AJUSTE') {
+        return NextResponse.json({ error: 'Validade só vale para entrada ou ajuste' }, { status: 400 });
+      }
+      const d = typeof validade === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(validade) ? new Date(validade + 'T00:00:00Z') : null;
+      if (!d || isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== validade) {
+        return NextResponse.json({ error: 'Data de validade inválida' }, { status: 400 });
+      }
+      validadeData = d;
+    }
+    if (loteId !== undefined && loteId !== null && (tipo !== 'PERDA' || typeof loteId !== 'string')) {
+      return NextResponse.json({ error: 'Lote só pode ser escolhido na perda' }, { status: 400 });
     }
     // Permissions
     if (user.papel === 'FUNCIONARIO' && tipo !== 'VENDA') {
@@ -143,8 +158,9 @@ export async function POST(req: Request) {
           if (erroEstoque) throw new Error(`ESTOQUE:${erroEstoque}`);
         }
 
-        return tx.movimentacao.create({
+        const criada = await tx.movimentacao.create({
           data: {
+            validade: validadeData,
             produtoId: rel.data.produtoId,
             tipo,
             quantidadeBase: qtdBaseRes.data,
@@ -159,6 +175,11 @@ export async function POST(req: Request) {
             usuario: { select: { nome: true } },
           },
         });
+        let usouVencido = false;
+        if (tipo === 'VENDA' || tipo === 'PERDA') {
+          ({ usouVencido } = await consumirLotes([criada], adegaId as string, tx, hojeBR(), loteId ?? undefined));
+        }
+        return { ...criada, aviso: usouVencido && tipo === 'VENDA' ? 'Atenção: saiu produto de lote vencido' : null };
       }, { isolationLevel: 'Serializable' });
 
       return NextResponse.json(mov);

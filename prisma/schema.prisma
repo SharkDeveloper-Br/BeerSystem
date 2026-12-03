@@ -152,7 +152,11 @@ model Movimentacao {
   pedidoId        String?
   observacao      String?
   impressoes      Int               @default(0)
+  // Só em ENTRADA/AJUSTE: cada uma é um lote. Sem validade = sai por último
+  validade        DateTime?         @db.Date
   createdAt       DateTime          @default(now())
+  consumosDoLote  ConsumoLote[]     @relation("ConsumoEntrada")
+  consumosDaSaida ConsumoLote[]     @relation("ConsumoSaida")
   produto         Produto           @relation(fields: [produtoId], references: [id])
   unidadeVenda    UnidadeVenda?     @relation(fields: [unidadeVendaId], references: [id])
   usuario         User              @relation(fields: [usuarioId], references: [id])
@@ -214,4 +218,19 @@ model Turno {
 
   @@index([adegaId, fechadoEm])
   @@index([adegaId, status])
+}
+
+// FEFO: quanto cada saída (VENDA/PERDA) tirou de cada lote (ENTRADA/AJUSTE).
+// Saldo do lote = quantidadeBase da entrada - soma dos consumos.
+model ConsumoLote {
+  id             String        @id @default(cuid())
+  entradaId      String
+  saidaId        String?       // null = consumo histórico, de antes do FEFO existir
+  quantidadeBase Int
+  createdAt      DateTime      @default(now())
+  entrada        Movimentacao  @relation("ConsumoEntrada", fields: [entradaId], references: [id], onDelete: Cascade)
+  saida          Movimentacao? @relation("ConsumoSaida", fields: [saidaId], references: [id], onDelete: Cascade)
+
+  @@index([entradaId])
+  @@index([saidaId])
 }

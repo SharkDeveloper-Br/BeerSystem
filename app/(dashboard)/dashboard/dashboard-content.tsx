@@ -2,7 +2,8 @@
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Package, AlertTriangle, Activity, TrendingUp, Beer, Loader2 } from 'lucide-react';
+import { Package, AlertTriangle, Activity, TrendingUp, Beer, Loader2, CalendarClock } from 'lucide-react';
+import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -35,6 +36,7 @@ interface RankingItem {
 interface DashboardData {
   totalProdutos: number;
   produtosEmAlerta: number;
+  lotesValidade?: number;
   movsHoje: number;
   estoque: EstoqueItem[];
   ranking: RankingItem[];
@@ -119,7 +121,7 @@ export default function DashboardContent() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
@@ -146,6 +148,21 @@ export default function DashboardContent() {
             </div>
           </CardContent>
         </Card>
+        <Link href="/estoque" className="block">
+          <Card className="h-full hover:border-amber-500/50 transition-colors">
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-muted-foreground">Lotes vencendo (30 dias)</p>
+                  <p className="text-3xl font-bold font-mono mt-1">{data?.lotesValidade ?? 0}</p>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center">
+                  <CalendarClock className="w-6 h-6 text-amber-500" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">

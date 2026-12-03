@@ -4,7 +4,8 @@ import { prisma } from '@/lib/db';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { normalizarQuantidade, normalizarPreco } from '@/lib/validacao';
-import { verificarEstoqueSuficiente } from '@/lib/estoque';
+import { verificarEstoqueSuficiente, consumirLotes } from '@/lib/estoque';
+import { hojeBR } from '@/lib/datas';
 import { ehForma, calcularTroco } from '@/lib/caixa';
 
 // Registra uma venda como um Pedido, agrupando as movimentações VENDA (ledger imutável).
@@ -149,7 +150,7 @@ export async function POST(req: Request) {
 
     // Cria pedido + movimentações em transação serializável para evitar race condition de estoque
     try {
-      const pedido = await prisma.$transaction(async (tx: any) => {
+      const { pedido, usouVencido } = await prisma.$transaction(async (tx: any) => {
         // Bloqueia a venda quando algum produto acabou ou não tem saldo suficiente
         const erroEstoque = await verificarEstoqueSuficiente(
           movimentacoesData.map((m: any) => ({ produtoId: m.produtoId, quantidadeBase: m.quantidadeBase })),
@@ -163,13 +164,16 @@ export async function POST(req: Request) {
         const novoPedido = await tx.pedido.create({
           data: { total, formaPagamento, valorRecebido, usuarioId: user.id, adegaId },
         });
-        await tx.movimentacao.createMany({
+        const saidas = await tx.movimentacao.createManyAndReturn({
           data: movimentacoesData.map((m: any) => ({ ...m, pedidoId: novoPedido.id })),
+          select: { id: true, produtoId: true, quantidadeBase: true },
         });
-        return novoPedido;
+        const { usouVencido } = await consumirLotes(saidas, adegaId as string, tx, hojeBR());
+        return { pedido: novoPedido, usouVencido };
       }, { isolationLevel: 'Serializable' });
 
-      return NextResponse.json({ ok: true, pedidoId: pedido.id, total, valorRecebido, troco: calcularTroco(total, valorRecebido), itens: movimentacoesData.length });
+      return NextResponse.json({ ok: true, pedidoId: pedido.id, total, valorRecebido, troco: calcularTroco(total, valorRecebido), itens: movimentacoesData.length,
+        aviso: usouVencido ? 'Atenção: saiu produto de lote vencido' : null });
     } catch (error: any) {
       const msg = error?.message ?? '';
       if (msg.startsWith('ESTOQUE:')) {

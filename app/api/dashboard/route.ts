@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { inicioDeHojeBR } from '@/lib/datas';
+import { inicioDeHojeBR, hojeBR } from '@/lib/datas';
+import { lotesEmAlerta } from '@/lib/estoque';
 
 export async function GET(req: Request) {
   try {
@@ -76,6 +77,7 @@ export async function GET(req: Request) {
     });
 
     const produtosEmAlerta = estoqueData.filter((p: any) => p?.estoqueAtual < (p?.alertaMin ?? 0))?.length ?? 0;
+    const lotesValidade = (await lotesEmAlerta(adegaFilter, hojeBR())).length;
 
     // Ranking top 10 mais vendidos (últimos 30 dias)
     const thirtyDaysAgo = new Date();
@@ -113,6 +115,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       totalProdutos,
       produtosEmAlerta,
+      lotesValidade,
       movsHoje,
       estoque: estoqueData,
       ranking,
