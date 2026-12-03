@@ -4,11 +4,14 @@ import { prisma } from '@/lib/db';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { normalizarPreco } from '@/lib/validacao';
-import { calcularEsperado, calcularDiferenca, type Forma, type PorForma } from '@/lib/caixa';
+import {
+  calcularEsperado, calcularDiferenca, temDiferenca, validarJustificativa, MOTIVOS, type Forma, type PorForma,
+} from '@/lib/caixa';
 
 // GET   /api/caixa/turno?adegaId=  -> turno aberto + últimos fechados
 // POST  { adegaId?, saldoInicial }  -> abre turno
-// PATCH { adegaId?, contado: { DINHEIRO, PIX, CARTAO } } -> fecha turno
+// PATCH { adegaId?, contado: { DINHEIRO, PIX, CARTAO } } -> conta: FECHADO se bateu, CONFERENCIA se não
+// PATCH { adegaId?, acao: 'justificar', motivo, justificativa } -> CONFERENCIA -> FECHADO
 
 async function contexto(adegaIdParam: string | null | undefined) {
   const session = await getServerSession(authOptions);
@@ -48,8 +51,13 @@ const turnoOut = (t: any) => ({
   saldoInicial: t.saldoInicial,
   abertoEm: t.abertoEm,
   fechadoEm: t.fechadoEm,
+  status: t.status,
   abertoPor: t.abertoPor?.nome ?? '',
   fechadoPor: t.fechadoPor?.nome ?? null,
+  motivo: t.motivo ? MOTIVOS[t.motivo] ?? t.motivo : null,
+  justificativa: t.justificativa ?? null,
+  justificadoPor: t.justificadoPor?.nome ?? null,
+  justificadoEm: t.justificadoEm ?? null,
   ...(t.fechadoEm
     ? (() => {
         const esperado = { DINHEIRO: t.esperadoDinheiro, PIX: t.esperadoPix, CARTAO: t.esperadoCartao };
@@ -59,16 +67,22 @@ const turnoOut = (t: any) => ({
     : {}),
 });
 
-const incluirNomes = { abertoPor: { select: { nome: true } }, fechadoPor: { select: { nome: true } } };
+const incluirNomes = {
+  abertoPor: { select: { nome: true } },
+  fechadoPor: { select: { nome: true } },
+  justificadoPor: { select: { nome: true } },
+};
+// Turno que ainda trava a adega: aberto ou esperando justificativa
+const naoFechado = { status: { not: 'FECHADO' as const } };
 
 export async function GET(req: Request) {
   try {
     const ctx = await contexto(new URL(req.url).searchParams.get('adegaId'));
     if (ctx.erro) return ctx.erro;
     const { user, adegaId } = ctx;
-    const aberto = await prisma.turno.findFirst({ where: { adegaId, fechadoEm: null }, include: incluirNomes });
+    const aberto = await prisma.turno.findFirst({ where: { adegaId, ...naoFechado }, include: incluirNomes });
     const fechados = await prisma.turno.findMany({
-      where: { adegaId, fechadoEm: { not: null } },
+      where: { adegaId, status: 'FECHADO' },
       orderBy: { fechadoEm: 'desc' },
       take: 10,
       include: incluirNomes,
@@ -77,7 +91,7 @@ export async function GET(req: Request) {
     if (aberto) {
       abertoOut = turnoOut(aberto);
       // Contagem cega: funcionário não vê o esperado antes de contar a gaveta
-      if (user.papel !== 'FUNCIONARIO') {
+      if (aberto.status === 'ABERTO' && user.papel !== 'FUNCIONARIO') {
         abertoOut.esperado = await esperadoDoTurno(prisma, adegaId, aberto.saldoInicial, aberto.abertoEm, new Date());
       }
     }
@@ -101,14 +115,14 @@ export async function POST(req: Request) {
 
     // Serializable: dois cliques ao mesmo tempo não abrem dois turnos
     const turno = await prisma.$transaction(async (tx: any) => {
-      const jaAberto = await tx.turno.findFirst({ where: { adegaId, fechadoEm: null } });
+      const jaAberto = await tx.turno.findFirst({ where: { adegaId, ...naoFechado } });
       if (jaAberto) return null;
       return tx.turno.create({
         data: { adegaId, abertoPorId: user.id, saldoInicial: saldo.data },
         include: incluirNomes,
       });
     }, { isolationLevel: 'Serializable' });
-    if (!turno) return NextResponse.json({ error: 'Já existe um turno aberto nesta adega' }, { status: 409 });
+    if (!turno) return NextResponse.json({ error: 'Já existe um turno aberto ou esperando justificativa nesta adega' }, { status: 409 });
     return NextResponse.json(turnoOut(turno));
   } catch (error: any) {
     if (String(error?.message).includes('could not serialize')) {
@@ -125,6 +139,26 @@ export async function PATCH(req: Request) {
     if (ctx.erro) return ctx.erro;
     const { user, adegaId } = ctx;
 
+    if (body?.acao === 'justificar') {
+      const erro = validarJustificativa(body?.motivo, body?.justificativa);
+      if (erro) return NextResponse.json({ error: erro }, { status: 400 });
+      const emConf = await prisma.turno.findFirst({ where: { adegaId, status: 'CONFERENCIA' } });
+      if (!emConf) return NextResponse.json({ error: 'Nenhum turno esperando justificativa' }, { status: 409 });
+      const j = await prisma.turno.updateMany({
+        where: { id: emConf.id, status: 'CONFERENCIA' },
+        data: {
+          status: 'FECHADO',
+          motivo: body.motivo,
+          justificativa: String(body.justificativa).trim(),
+          justificadoPorId: user.id,
+          justificadoEm: new Date(),
+        },
+      });
+      if (j.count === 0) return NextResponse.json({ error: 'Este turno já foi justificado' }, { status: 409 });
+      const t = await prisma.turno.findUnique({ where: { id: emConf.id }, include: incluirNomes });
+      return NextResponse.json(turnoOut(t));
+    }
+
     const contado = {} as PorForma;
     for (const forma of ['DINHEIRO', 'PIX', 'CARTAO'] as Forma[]) {
       const v = body?.contado?.[forma];
@@ -136,15 +170,17 @@ export async function PATCH(req: Request) {
       contado[forma] = r.data;
     }
 
-    const aberto = await prisma.turno.findFirst({ where: { adegaId, fechadoEm: null } });
-    if (!aberto) return NextResponse.json({ error: 'Nenhum turno aberto' }, { status: 409 });
+    const aberto = await prisma.turno.findFirst({ where: { adegaId, status: 'ABERTO' } });
+    if (!aberto) return NextResponse.json({ error: 'Nenhum turno aberto para contar' }, { status: 409 });
 
     const fechadoEm = new Date();
     const esperado = await esperadoDoTurno(prisma, adegaId, aberto.saldoInicial, aberto.abertoEm, fechadoEm);
-    // updateMany com fechadoEm null: se alguém fechou antes, não sobrescreve
+    const bateu = !temDiferenca(calcularDiferenca(esperado, contado));
+    // updateMany com status ABERTO: se alguém contou antes, não sobrescreve (valor contado não muda depois)
     const r = await prisma.turno.updateMany({
-      where: { id: aberto.id, fechadoEm: null },
+      where: { id: aberto.id, status: 'ABERTO' },
       data: {
+        status: bateu ? 'FECHADO' : 'CONFERENCIA',
         fechadoEm,
         fechadoPorId: user.id,
         esperadoDinheiro: esperado.DINHEIRO,
@@ -155,7 +191,7 @@ export async function PATCH(req: Request) {
         contadoCartao: contado.CARTAO,
       },
     });
-    if (r.count === 0) return NextResponse.json({ error: 'Este turno já foi fechado' }, { status: 409 });
+    if (r.count === 0) return NextResponse.json({ error: 'Este turno já foi contado' }, { status: 409 });
     const fechado = await prisma.turno.findUnique({ where: { id: aberto.id }, include: incluirNomes });
     return NextResponse.json(turnoOut(fechado));
   } catch (error: any) {

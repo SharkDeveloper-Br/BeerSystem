@@ -29,3 +29,26 @@ export function calcularDiferenca(esperado: PorForma, contado: PorForma): PorFor
 export function calcularTroco(total: number, valorRecebido: number | null | undefined): number | null {
   return valorRecebido == null ? null : r2(valorRecebido - total);
 }
+
+// Tolerância zero: qualquer centavo de diferença exige justificativa
+export function temDiferenca(dif: PorForma): boolean {
+  return FORMAS.some((f) => dif[f] !== 0);
+}
+
+export const MOTIVOS: Record<string, string> = {
+  TROCO_ERRADO: 'Troco dado errado',
+  VENDA_NAO_LANCADA: 'Venda não lançada',
+  PIX_ESTORNO: 'Pix não caiu ou estornado',
+  RETIRADA: 'Retirada sem registro',
+  NOTA_FALSA: 'Nota falsa',
+  OUTRO: 'Outro',
+};
+
+// Devolve a mensagem de erro, ou null se a justificativa vale
+export function validarJustificativa(motivo: unknown, texto: unknown): string | null {
+  if (typeof motivo !== 'string' || !(motivo in MOTIVOS)) return 'Escolha o motivo da diferença';
+  const t = typeof texto === 'string' ? texto.trim() : '';
+  if (t.length < 10) return 'Explique a diferença (mínimo 10 letras)';
+  if (t.length > 500) return 'Explicação muito longa (máximo 500 letras)';
+  return null;
+}

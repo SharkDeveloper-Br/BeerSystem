@@ -1,4 +1,4 @@
-import { calcularEsperado, calcularDiferenca, ehForma, calcularTroco } from '../caixa';
+import { calcularEsperado, calcularDiferenca, ehForma, calcularTroco, temDiferenca, validarJustificativa } from '../caixa';
 
 describe('calcularEsperado', () => {
   test('saldo inicial só entra no dinheiro', () => {
@@ -37,4 +37,16 @@ test('calcularTroco', () => {
   expect(calcularTroco(12.3, 20)).toBe(7.7);
   expect(calcularTroco(12, 12)).toBe(0);
   expect(calcularTroco(12, null)).toBeNull();
+});
+
+test('temDiferenca: qualquer centavo conta', () => {
+  expect(temDiferenca({ DINHEIRO: 0, PIX: 0, CARTAO: 0 })).toBe(false);
+  expect(temDiferenca({ DINHEIRO: 0, PIX: -0.01, CARTAO: 0 })).toBe(true);
+});
+
+test('validarJustificativa', () => {
+  expect(validarJustificativa('INVENTADO', 'texto bem longo aqui')).toMatch(/motivo/);
+  expect(validarJustificativa('TROCO_ERRADO', '  ok      ')).toMatch(/mínimo/);
+  expect(validarJustificativa('TROCO_ERRADO', 'x'.repeat(501))).toMatch(/longa/);
+  expect(validarJustificativa('TROCO_ERRADO', 'Dei 10 a mais de troco')).toBeNull();
 });

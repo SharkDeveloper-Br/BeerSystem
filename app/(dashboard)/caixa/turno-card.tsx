@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import { Loader2, Lock, Unlock } from 'lucide-react';
+import { Loader2, Lock, Unlock, AlertTriangle } from 'lucide-react';
+import { MOTIVOS } from '@/lib/caixa';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +17,10 @@ interface Turno {
   fechadoEm: string | null;
   abertoPor: string;
   fechadoPor: string | null;
+  status: 'ABERTO' | 'CONFERENCIA' | 'FECHADO';
+  motivo: string | null;
+  justificativa: string | null;
+  justificadoPor: string | null;
   esperado?: PorForma;
   contado?: PorForma;
   diferenca?: PorForma;
@@ -61,6 +66,8 @@ export default function TurnoCard({ adegaId }: { adegaId?: string }) {
   const [saldo, setSaldo] = useState('');
   const [contado, setContado] = useState<Record<Forma, string>>({ DINHEIRO: '', PIX: '', CARTAO: '' });
   const [ultimo, setUltimo] = useState<Turno | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const [texto, setTexto] = useState('');
 
   const carregar = useCallback(() => {
     setLoading(true);
@@ -108,11 +115,18 @@ export default function TurnoCard({ adegaId }: { adegaId?: string }) {
       contado: { DINHEIRO: num(contado.DINHEIRO), PIX: num(contado.PIX), CARTAO: num(contado.CARTAO) },
     });
     if (t) {
-      toast.success('Turno fechado');
-      setUltimo(t);
       setContado({ DINHEIRO: '', PIX: '', CARTAO: '' });
+      if (t.status === 'FECHADO') { toast.success('Caixa bateu. Turno fechado'); setUltimo(t); }
+      else toast.warning('Caixa não bateu. Justifique a diferença');
       carregar();
     }
+  };
+
+  const justificar = async () => {
+    if (!motivo) { toast.error('Escolha o motivo'); return; }
+    if (texto.trim().length < 10) { toast.error('Explique a diferença (mínimo 10 letras)'); return; }
+    const t = await enviar('PATCH', { acao: 'justificar', motivo, justificativa: texto });
+    if (t) { toast.success('Justificado. Turno fechado'); setUltimo(t); setMotivo(''); setTexto(''); carregar(); }
   };
 
   if (loading) {
@@ -123,8 +137,9 @@ export default function TurnoCard({ adegaId }: { adegaId?: string }) {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-base flex items-center gap-2">
-          {aberto ? <Unlock className="w-4 h-4 text-emerald-500" /> : <Lock className="w-4 h-4 text-muted-foreground" />}
-          {aberto ? 'Turno aberto' : 'Turno fechado'}
+          {aberto?.status === 'CONFERENCIA' ? <AlertTriangle className="w-4 h-4 text-destructive" />
+            : aberto ? <Unlock className="w-4 h-4 text-emerald-500" /> : <Lock className="w-4 h-4 text-muted-foreground" />}
+          {aberto?.status === 'CONFERENCIA' ? 'Caixa não bateu: justificativa pendente' : aberto ? 'Turno aberto' : 'Turno fechado'}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -135,7 +150,34 @@ export default function TurnoCard({ adegaId }: { adegaId?: string }) {
           </div>
         )}
 
-        {!aberto ? (
+        {aberto?.status === 'CONFERENCIA' ? (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Contado por {aberto.fechadoPor} em {hora(aberto.fechadoEm!)}. Os valores não mudam mais.
+            </p>
+            <Resultado t={aberto} />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <Label htmlFor="motivo" className="text-xs">Motivo</Label>
+                <select id="motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                  <option value="">Selecione</option>
+                  {Object.entries(MOTIVOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="justificativa" className="text-xs">Explicação ({texto.trim().length}/10 mín.)</Label>
+                <textarea id="justificativa" value={texto} maxLength={500} rows={2}
+                  onChange={(e) => setTexto(e.target.value)}
+                  placeholder="Ex.: dei R$ 5 a mais de troco na venda das 22h"
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
+              </div>
+            </div>
+            <Button onClick={justificar} disabled={enviando}>
+              {enviando && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Justificar e fechar
+            </Button>
+          </div>
+        ) : !aberto ? (
           <div className="flex flex-col sm:flex-row sm:items-end gap-3">
             <div>
               <Label htmlFor="saldo-inicial" className="text-xs">Saldo inicial (troco na gaveta)</Label>
@@ -171,7 +213,7 @@ export default function TurnoCard({ adegaId }: { adegaId?: string }) {
               ))}
             </div>
             <Button onClick={fechar} disabled={enviando} variant="secondary">
-              {enviando && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Fechar turno
+              {enviando && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Contar e fechar
             </Button>
           </>
         )}
@@ -182,10 +224,21 @@ export default function TurnoCard({ adegaId }: { adegaId?: string }) {
             <div className="space-y-3 mt-3">
               {fechados.map((t) => (
                 <div key={t.id} className="rounded-lg border border-border p-3 space-y-2">
-                  <p className="text-xs text-muted-foreground">
-                    {hora(t.abertoEm)} até {hora(t.fechadoEm!)} · fechou: {t.fechadoPor ?? '-'}
-                  </p>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <p className="text-xs text-muted-foreground">
+                      {hora(t.abertoEm)} até {hora(t.fechadoEm!)} · contou: {t.fechadoPor ?? '-'}
+                    </p>
+                    {t.motivo
+                      ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-destructive/15 text-destructive">Diferença justificada</span>
+                      : <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500">Bateu</span>}
+                  </div>
                   <Resultado t={t} />
+                  {t.motivo && (
+                    <div className="text-xs rounded bg-destructive/10 p-2">
+                      <p><b>{t.motivo}</b> · por {t.justificadoPor ?? '-'}</p>
+                      <p className="text-muted-foreground mt-1 whitespace-pre-wrap">{t.justificativa}</p>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

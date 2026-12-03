@@ -26,6 +26,13 @@ enum TipoMovimentacao {
   PERDA
 }
 
+// ABERTO -> (conta) -> FECHADO se bateu, CONFERENCIA se deu diferença -> (justifica) -> FECHADO
+enum StatusTurno {
+  ABERTO
+  CONFERENCIA
+  FECHADO
+}
+
 enum FormaPagamento {
   DINHEIRO
   PIX
@@ -61,6 +68,7 @@ model User {
   pedidos       Pedido[]
   turnosAbertos Turno[]         @relation("TurnoAbertoPor")
   turnosFechados Turno[]        @relation("TurnoFechadoPor")
+  turnosJustificados Turno[]    @relation("TurnoJustificadoPor")
 
   @@index([adegaId])
 }
@@ -194,9 +202,16 @@ model Turno {
   contadoDinheiro  Float?
   contadoPix       Float?
   contadoCartao    Float?
+  status           StatusTurno @default(ABERTO)
+  motivo           String?
+  justificativa    String?
+  justificadoPorId String?
+  justificadoEm    DateTime?
   adega            Adega     @relation(fields: [adegaId], references: [id])
   abertoPor        User      @relation("TurnoAbertoPor", fields: [abertoPorId], references: [id])
   fechadoPor       User?     @relation("TurnoFechadoPor", fields: [fechadoPorId], references: [id])
+  justificadoPor   User?     @relation("TurnoJustificadoPor", fields: [justificadoPorId], references: [id])
 
   @@index([adegaId, fechadoEm])
+  @@index([adegaId, status])
 }
